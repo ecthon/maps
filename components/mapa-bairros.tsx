@@ -5,6 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { corDoBairro } from "@/lib/cores";
+import { bairroDoPonto } from "@/lib/bairro-do-ponto";
 
 type PropsBairro = { nome: string };
 
@@ -13,11 +14,20 @@ export default function MapaBairros() {
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [erro, setErro] = useState(false);
+  const [meuBairro, setMeuBairro] = useState<string | null>(null);
+  const [localizando, setLocalizando] = useState(false);
+  const [erroLocalizacao, setErroLocalizacao] = useState<string | null>(null);
+  const mapaRef = useRef<L.Map | null>(null);
+  const dadosRef = useRef<FeatureCollection<Geometry, PropsBairro> | null>(
+    null,
+  );
+  const marcadorRef = useRef<L.CircleMarker | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
 
     const mapa = L.map(containerRef.current).setView([-3.06, -60.0], 12);
+    mapaRef.current = mapa;
 
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution:
@@ -35,6 +45,7 @@ export default function MapaBairros() {
       })
       .then((dados) => {
         if (cancelado) return;
+        dadosRef.current = dados;
         setTotal(dados.features.length);
 
         camada = L.geoJSON(dados, {
@@ -110,6 +121,47 @@ export default function MapaBairros() {
     };
   }, []);
 
+  function localizar() {
+    if (!navigator.geolocation) {
+      setErroLocalizacao("Seu navegador não suporta localização.");
+      return;
+    }
+    setLocalizando(true);
+    setErroLocalizacao(null);
+    navigator.geolocation.getCurrentPosition(
+      (posicao) => {
+        setLocalizando(false);
+        const { latitude, longitude } = posicao.coords;
+        const mapa = mapaRef.current;
+        if (mapa) {
+          if (marcadorRef.current) marcadorRef.current.remove();
+          marcadorRef.current = L.circleMarker([latitude, longitude], {
+            radius: 8,
+            color: "#ffffff",
+            weight: 3,
+            fillColor: "#2563eb",
+            fillOpacity: 1,
+          })
+            .addTo(mapa)
+            .bindTooltip("Você está aqui");
+          mapa.flyTo([latitude, longitude], Math.max(mapa.getZoom(), 14));
+        }
+        const bairro = dadosRef.current
+          ? bairroDoPonto(dadosRef.current, latitude, longitude)
+          : null;
+        setMeuBairro(bairro ?? "fora dos bairros mapeados");
+        if (bairro) setSelecionado(bairro);
+      },
+      () => {
+        setLocalizando(false);
+        setErroLocalizacao(
+          "Não consegui acessar sua localização. Verifique a permissão do navegador.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
+
   return (
     <div className="relative h-dvh w-full">
       <div ref={containerRef} className="h-full w-full bg-[#eef2f7]" />
@@ -121,13 +173,26 @@ export default function MapaBairros() {
         <p className="text-sm text-zinc-600">
           {erro
             ? "Não consegui carregar os bairros."
-            : selecionado
-              ? selecionado
-              : total
-                ? `${total} bairros — toque em um deles`
-                : "Carregando bairros…"}
+            : erroLocalizacao
+              ? erroLocalizacao
+              : meuBairro
+                ? `Você está em: ${meuBairro}`
+                : selecionado
+                  ? selecionado
+                  : total
+                    ? `${total} bairros — toque em um deles`
+                    : "Carregando bairros…"}
         </p>
       </div>
+
+      <button
+        type="button"
+        onClick={localizar}
+        disabled={localizando}
+        className="absolute bottom-6 right-4 z-[1000] rounded-full bg-zinc-900 px-5 py-3 text-sm font-medium text-white shadow-md transition hover:bg-zinc-700 disabled:opacity-60"
+      >
+        {localizando ? "Localizando…" : "Em que bairro estou?"}
+      </button>
     </div>
   );
 }
