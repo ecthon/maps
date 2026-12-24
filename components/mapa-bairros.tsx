@@ -22,6 +22,9 @@ export default function MapaBairros() {
     null,
   );
   const marcadorRef = useRef<L.CircleMarker | null>(null);
+  const precisaoRef = useRef<L.Circle | null>(null);
+  const watchRef = useRef<number | null>(null);
+  const [seguindo, setSeguindo] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -117,34 +120,71 @@ export default function MapaBairros() {
 
     return () => {
       cancelado = true;
+      if (watchRef.current !== null) {
+        navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
       mapa.remove();
     };
   }, []);
 
+  function pararDeSeguir() {
+    if (watchRef.current !== null) {
+      navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = null;
+    }
+    setSeguindo(false);
+  }
+
   function localizar() {
+    if (seguindo) {
+      pararDeSeguir();
+      return;
+    }
     if (!navigator.geolocation) {
       setErroLocalizacao("Seu navegador não suporta localização.");
       return;
     }
     setLocalizando(true);
     setErroLocalizacao(null);
-    navigator.geolocation.getCurrentPosition(
+
+    let primeiraVez = true;
+    watchRef.current = navigator.geolocation.watchPosition(
       (posicao) => {
         setLocalizando(false);
-        const { latitude, longitude } = posicao.coords;
+        setSeguindo(true);
+        const { latitude, longitude, accuracy } = posicao.coords;
         const mapa = mapaRef.current;
         if (mapa) {
-          if (marcadorRef.current) marcadorRef.current.remove();
-          marcadorRef.current = L.circleMarker([latitude, longitude], {
-            radius: 8,
-            color: "#ffffff",
-            weight: 3,
-            fillColor: "#2563eb",
-            fillOpacity: 1,
-          })
-            .addTo(mapa)
-            .bindTooltip("Você está aqui");
-          mapa.flyTo([latitude, longitude], Math.max(mapa.getZoom(), 14));
+          if (!marcadorRef.current) {
+            marcadorRef.current = L.circleMarker([latitude, longitude], {
+              radius: 8,
+              color: "#ffffff",
+              weight: 3,
+              fillColor: "#2563eb",
+              fillOpacity: 1,
+            })
+              .addTo(mapa)
+              .bindTooltip("Você está aqui");
+            precisaoRef.current = L.circle([latitude, longitude], {
+              radius: accuracy,
+              color: "#2563eb",
+              weight: 1,
+              fillColor: "#2563eb",
+              fillOpacity: 0.12,
+              interactive: false,
+            }).addTo(mapa);
+          } else {
+            marcadorRef.current.setLatLng([latitude, longitude]);
+            precisaoRef.current?.setLatLng([latitude, longitude]);
+            precisaoRef.current?.setRadius(accuracy);
+          }
+          if (primeiraVez) {
+            mapa.flyTo([latitude, longitude], Math.max(mapa.getZoom(), 15));
+            primeiraVez = false;
+          } else {
+            mapa.panTo([latitude, longitude], { animate: true });
+          }
         }
         const bairro = dadosRef.current
           ? bairroDoPonto(dadosRef.current, latitude, longitude)
@@ -154,11 +194,12 @@ export default function MapaBairros() {
       },
       () => {
         setLocalizando(false);
+        pararDeSeguir();
         setErroLocalizacao(
           "Não consegui acessar sua localização. Verifique a permissão do navegador.",
         );
       },
-      { enableHighAccuracy: true, timeout: 10000 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
   }
 
@@ -191,7 +232,11 @@ export default function MapaBairros() {
         disabled={localizando}
         className="absolute bottom-6 right-4 z-[1000] rounded-full bg-zinc-900 px-5 py-3 text-sm font-medium text-white shadow-md transition hover:bg-zinc-700 disabled:opacity-60"
       >
-        {localizando ? "Localizando…" : "Em que bairro estou?"}
+        {localizando
+          ? "Localizando…"
+          : seguindo
+            ? "Parar de me seguir"
+            : "Me seguir em tempo real"}
       </button>
     </div>
   );
