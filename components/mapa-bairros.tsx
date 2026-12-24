@@ -56,7 +56,49 @@ export default function MapaBairros() {
           },
         }).addTo(mapa);
 
-        mapa.fitBounds(camada.getBounds(), { padding: [16, 16] });
+        // Máscara: um retângulo gigante com os bairros como "buracos".
+        // Tudo fora da cidade fica coberto pelo fundo clarinho.
+        const aneis: L.LatLngExpression[][] = [];
+        for (const feature of dados.features) {
+          const geometria = feature.geometry;
+          const poligonos =
+            geometria.type === "Polygon"
+              ? [geometria.coordinates]
+              : geometria.type === "MultiPolygon"
+                ? geometria.coordinates
+                : [];
+          for (const poligono of poligonos) {
+            aneis.push(
+              poligono[0].map(
+                ([lng, lat]) => [lat, lng] as L.LatLngExpression,
+              ),
+            );
+          }
+        }
+        L.polygon(
+          [
+            [
+              [-90, -180],
+              [-90, 180],
+              [90, 180],
+              [90, -180],
+            ],
+            ...aneis,
+          ],
+          {
+            color: "transparent",
+            fillColor: "#eef2f7",
+            fillOpacity: 1,
+            interactive: false,
+          },
+        ).addTo(mapa);
+        camada.bringToFront();
+
+        const limites = camada.getBounds();
+        mapa.fitBounds(limites, { padding: [16, 16] });
+        mapa.setMaxBounds(limites.pad(0.15));
+        mapa.options.maxBoundsViscosity = 1;
+        mapa.setMinZoom(mapa.getZoom());
       })
       .catch(() => {
         if (!cancelado) setErro(true);
@@ -70,7 +112,7 @@ export default function MapaBairros() {
 
   return (
     <div className="relative h-dvh w-full">
-      <div ref={containerRef} className="h-full w-full" />
+      <div ref={containerRef} className="h-full w-full bg-[#eef2f7]" />
 
       <div className="pointer-events-none absolute left-4 top-4 z-[1000] rounded-2xl bg-white/90 px-4 py-3 shadow-sm backdrop-blur">
         <h1 className="text-base font-semibold text-zinc-900">
