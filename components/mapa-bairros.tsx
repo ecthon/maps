@@ -25,6 +25,8 @@ export default function MapaBairros() {
   const precisaoRef = useRef<L.Circle | null>(null);
   const watchRef = useRef<number | null>(null);
   const [seguindo, setSeguindo] = useState(false);
+  const [simulando, setSimulando] = useState(false);
+  const simulacaoRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -124,6 +126,10 @@ export default function MapaBairros() {
         navigator.geolocation.clearWatch(watchRef.current);
         watchRef.current = null;
       }
+      if (simulacaoRef.current !== null) {
+        cancelAnimationFrame(simulacaoRef.current);
+        simulacaoRef.current = null;
+      }
       mapa.remove();
     };
   }, []);
@@ -203,6 +209,89 @@ export default function MapaBairros() {
     );
   }
 
+  // Trajeto simulado cruzando vários bairros (Centro -> Cidade Nova).
+  const TRAJETO: [number, number][] = [
+    [-3.119, -60.0217], // Centro
+    [-3.102, -60.01], // Adrianópolis
+    [-3.089, -60.015], // Parque Dez
+    [-3.075, -60.03], // Flores
+    [-3.062, -60.005], // Cidade Nova
+    [-3.045, -59.985], // Novo Aleixo
+    [-3.03, -59.965], // Armando Mendes
+  ];
+
+  function pararSimulacao() {
+    if (simulacaoRef.current !== null) {
+      cancelAnimationFrame(simulacaoRef.current);
+      simulacaoRef.current = null;
+    }
+    setSimulando(false);
+  }
+
+  function simular() {
+    if (simulando) {
+      pararSimulacao();
+      return;
+    }
+    pararDeSeguir();
+    setErroLocalizacao(null);
+    setSimulando(true);
+
+    const mapa = mapaRef.current;
+    if (!mapa) return;
+    if (!marcadorRef.current) {
+      marcadorRef.current = L.circleMarker(TRAJETO[0], {
+        radius: 8,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#2563eb",
+        fillOpacity: 1,
+      }).addTo(mapa);
+    }
+    mapa.flyTo(TRAJETO[0], 14);
+
+    // Comprimento de cada trecho, pra velocidade constante.
+    const trechos = TRAJETO.slice(1).map((ponto, i) =>
+      mapa.distance(TRAJETO[i], ponto),
+    );
+    const totalMetros = trechos.reduce((a, b) => a + b, 0);
+    const velocidade = 400; // metros por segundo (simulação acelerada)
+    const inicio = performance.now();
+
+    const passo = (agora: number) => {
+      const percorrido = ((agora - inicio) / 1000) * velocidade;
+      if (percorrido >= totalMetros) {
+        const [lat, lng] = TRAJETO[TRAJETO.length - 1];
+        marcadorRef.current?.setLatLng([lat, lng]);
+        const bairro = dadosRef.current
+          ? bairroDoPonto(dadosRef.current, lat, lng)
+          : null;
+        setMeuBairro(bairro ?? "fora dos bairros mapeados");
+        pararSimulacao();
+        return;
+      }
+      let restante = percorrido;
+      let i = 0;
+      while (restante > trechos[i]) {
+        restante -= trechos[i];
+        i++;
+      }
+      const fracao = restante / trechos[i];
+      const [latA, lngA] = TRAJETO[i];
+      const [latB, lngB] = TRAJETO[i + 1];
+      const lat = latA + (latB - latA) * fracao;
+      const lng = lngA + (lngB - lngA) * fracao;
+      marcadorRef.current?.setLatLng([lat, lng]);
+      mapa.panTo([lat, lng], { animate: false });
+      const bairro = dadosRef.current
+        ? bairroDoPonto(dadosRef.current, lat, lng)
+        : null;
+      setMeuBairro(bairro ?? "fora dos bairros mapeados");
+      simulacaoRef.current = requestAnimationFrame(passo);
+    };
+    simulacaoRef.current = requestAnimationFrame(passo);
+  }
+
   return (
     <div className="relative h-dvh w-full">
       <div ref={containerRef} className="h-full w-full bg-[#eef2f7]" />
@@ -225,6 +314,14 @@ export default function MapaBairros() {
                     : "Carregando bairros…"}
         </p>
       </div>
+
+      <button
+        type="button"
+        onClick={simular}
+        className="absolute bottom-6 left-4 z-[1000] rounded-full bg-white px-5 py-3 text-sm font-medium text-zinc-900 shadow-md ring-1 ring-zinc-200 transition hover:bg-zinc-50"
+      >
+        {simulando ? "Parar simulação" : "Simular trajeto"}
+      </button>
 
       <button
         type="button"
