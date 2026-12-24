@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "maps",
+    "slug": "maps",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "maps",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "O maps usa sua localização para mostrar em que bairro você está."
+      }
+    },
+    "android": {
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O maps usa sua localização para mostrar em que bairro você está."
+        }
+      ]
+    ]
+  }
+}
