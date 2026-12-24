@@ -13,7 +13,10 @@
       }
     },
     "android": {
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
     },
     "plugins": [
       [
@@ -21,7 +24,8 @@
         {
           "locationWhenInUsePermission": "O maps usa sua localização para mostrar em que bairro você está."
         }
-      ]
+      ],
+      "expo-status-bar"
     ]
   }
 }
